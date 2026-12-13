@@ -1,0 +1,22 @@
+﻿# Виртуальное окружение
+.venv/
+venv/
+env/
+
+# Настройки PyCharm
+.idea/
+
+# Кэш Python и тестов
+__pycache__/
+.pytest_cache/
+*.py[cod]
+*$py.class
+
+# Переменные окружения и локальные базы данных
+.env
+*.sqlite3
+*.db
+
+# Системные файлы
+.DS_Store
+Thumbs.db
