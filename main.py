@@ -25,19 +25,19 @@ def build_parser():
         "--scale",
         type=float,
         default=1.0,
-        help="Масштаб длины тестовых строк (по умолчанию 1.0, например 0.2 для быстрого теста)",
+        help="Масштаб длины тестовых строк (по умолчанию 1.0)",
     )
     bench_parser.add_argument(
         "--runs",
         type=int,
-        default=5,
-        help="Количество прогонов для расчета медианы (по умолчанию 5)",
+        default=6,
+        help="Количество прогонов для расчета среднего и доверительного интервала (по умолчанию 6)",
     )
     bench_parser.add_argument(
         "--output",
         type=str,
         default="",
-        help="Путь к файлу для сохранения результатов (пакетный вывод)",
+        help="Путь к файлу для сохранения результатов",
     )
 
     search_parser = subparsers.add_parser(
@@ -61,12 +61,13 @@ def build_parser():
 def format_benchmark_report(report):
     """Форматирует результаты бенчмарка в читаемый текст"""
     lines = []
-    for test_name, rows in report:
-        lines.append(f"=== Тест: {test_name} ===")
-        lines.append(f"{'Алгоритм':<24} | {'Время (мс)':>12} | {'Память (КБ)':>12}")
-        lines.append("-" * 54)
-        for name, elapsed_ms, peak_kb in rows:
-            lines.append(f"{name:<24} | {elapsed_ms:>12.3f} | {peak_kb:>12.2f}")
+    for cls_name, size, rows in report:
+        lines.append(f"=== {cls_name} (размер n = {size}) ===")
+        lines.append(f"{'Алгоритм':<24} | {'Время +- delta (мс)':>22} | {'Память (КБ)':>12}")
+        lines.append("-" * 64)
+        for name, mean_t, delta, peak_kb in rows:
+            time_str = f"{mean_t:.3f} +- {delta:.3f}"
+            lines.append(f"{name:<24} | {time_str:>22} | {peak_kb:>12.2f}")
         lines.append("")
     return "\n".join(lines)
 
@@ -85,6 +86,7 @@ def handle_benchmark(args):
         with open(args.output, "w", encoding="utf-8") as f:
             f.write(output_text)
         print(f"Результаты сохранены в файл: {args.output}")
+        print("Графики сохранены в файл: charts.png")
 
 
 def handle_search(args):

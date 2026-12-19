@@ -1,9 +1,10 @@
-﻿import time
-import gc
-import string
+﻿import gc
+import math
 import random
-import statistics
+import string
+import time
 import tracemalloc
+import matplotlib.pyplot as plt
 
 from algorithms import (
     aho_corasick,
@@ -27,38 +28,35 @@ ALGORITHMS = {
     "suffix_array": ("Суффиксный массив", suffix_array_search),
 }
 
+T_STUDENT_N6 = 2.5706
+
 
 def generate_datasets(scale=1.0):
-    """Генерирует тестовые наборы строк и подстрок"""
+    """Генерирует 3 класса данных (лучший, случайный, худший) для разных размеров"""
     random.seed(42)
+    sizes = [int(10000 * scale), int(25000 * scale), int(50000 * scale)]
     datasets = []
 
-    n_std = max(100, int(100000 * scale))
-    n_worst = max(100, int(30000 * scale))
-    n_col = max(100, int(20000 * scale))
+    for n in sizes:
+        m = max(10, int(100 * scale))
+        best_text = "a" * n
+        best_pat = "b" * m
+        datasets.append(("Лучший случай", n, best_text, best_pat))
 
-    rand_text = "".join(random.choices(string.ascii_lowercase, k=n_std))
-    rand_pat = rand_text[n_std // 2: n_std // 2 + 15]
-    datasets.append((f"Случайный текст ({n_std}), паттерн 15", rand_text, rand_pat))
+        rand_text = "".join(random.choices(string.ascii_lowercase, k=n))
+        rand_pat = rand_text[n // 2 : n // 2 + m]
+        datasets.append(("Случайный текст", n, rand_text, rand_pat))
 
-    dna_text = "".join(random.choices("ACGT", k=n_std))
-    dna_pat = dna_text[n_std // 2: n_std // 2 + 50]
-    datasets.append((f"ДНК-текст ({n_std}, 4 символа), паттерн 50", dna_text, dna_pat))
-
-    worst_text = "a" * n_worst + "b"
-    worst_pat = "a" * min(500, n_worst // 2) + "b"
-    datasets.append((f"Худший случай ('a'*{n_worst} + 'b')", worst_text, worst_pat))
-
-    anagram_text = "abcd" * n_col
-    anagram_pat = "dcba" * 10
-    datasets.append((f"Коллизии хеша ({n_col * 4}), паттерн 40", anagram_text, anagram_pat))
+        worst_text = "a" * n + "b"
+        worst_pat = "a" * m + "b"
+        datasets.append(("Худший случай", n, worst_text, worst_pat))
 
     return datasets
 
 
-def measure_time(func, text, pattern, runs=5):
-    """Возвращает медианное время выполнения в миллисекундах"""
-    func(text, pattern)  #Прогрев
+def measure_time_stats(func, text, pattern, runs=6):
+    """Считает среднее время и доверительный интервал (мс) по N запускам"""
+    func(text, pattern)  #Прогрев кэша
     times = []
     for _ in range(runs):
         gc.collect()
@@ -66,11 +64,22 @@ def measure_time(func, text, pattern, runs=5):
         func(text, pattern)
         end = time.perf_counter()
         times.append((end - start) * 1000)
-    return statistics.median(times)
+
+    n_runs = len(times)
+    mean_t = sum(times) / n_runs
+    if n_runs > 1:
+        variance = sum((t - mean_t) ** 2 for t in times) / (n_runs - 1)
+        std_dev = math.sqrt(variance)
+        t_coeff = T_STUDENT_N6 if n_runs == 6 else 2.0
+        delta = t_coeff * (std_dev / math.sqrt(n_runs))
+    else:
+        delta = 0.0
+
+    return mean_t, delta
 
 
 def measure_memory(func, text, pattern):
-    """Возвращает пиковое потребление памяти в килобайтах"""
+    """Возвращает пиковое потребление памяти в КБ"""
     gc.collect()
     tracemalloc.start()
     func(text, pattern)
@@ -79,21 +88,51 @@ def measure_memory(func, text, pattern):
     return peak / 1024
 
 
-def run_all_benchmarks(scale=1.0, runs=5):
-    """Запускает замеры по всем наборам и возвращает список результатов"""
+def plot_results(report, filename="charts.png"):
+    """Строит графики по классам данных: только точки и доверительные интервалы"""
+    classes = ["Лучший случай", "Случайный текст", "Худший случай"]
+    fig, axes = plt.subplots(1, 3, figsize=(16, 5))
+
+    for ax, cls_name in zip(axes, classes):
+        cls_records = [r for r in report if r[0] == cls_name]
+        for display_name, _ in ALGORITHMS.values():
+            xs, ys, errs = [], [], []
+            for _, size, rows in cls_records:
+                for name, mean_t, delta, _ in rows:
+                    if name == display_name:
+                        xs.append(size)
+                        ys.append(mean_t)
+                        errs.append(delta)
+            ax.errorbar(xs, ys, yerr=errs, fmt="o", capsize=4, label=display_name)
+
+        ax.set_title(cls_name)
+        ax.set_xlabel("Размер текста (n)")
+        ax.set_ylabel("Время работы (мс)")
+        ax.grid(True, linestyle="--", alpha=0.5)
+
+    axes[-1].legend(bbox_to_anchor=(1.05, 1), loc="upper left", fontsize=8)
+    plt.tight_layout()
+    plt.savefig(filename, dpi=150)
+    plt.close()
+
+
+def run_all_benchmarks(scale=1.0, runs=6, save_plot=True):
+    """Запускает замеры по всем классам и размерам"""
     datasets = generate_datasets(scale=scale)
     report = []
 
-    for test_name, text, pattern in datasets:
+    for cls_name, size, text, pattern in datasets:
         expected = brute_force(text, pattern)
         rows = []
         for display_name, func in ALGORITHMS.values():
             actual = func(text, pattern)
             if actual != expected:
-                raise RuntimeError(f"Ошибка корректности в '{display_name}' на '{test_name}'")
-            elapsed_ms = measure_time(func, text, pattern, runs=runs)
+                raise RuntimeError(f"Ошибка корректности в '{display_name}'")
+            mean_t, delta = measure_time_stats(func, text, pattern, runs=runs)
             peak_kb = measure_memory(func, text, pattern)
-            rows.append((display_name, elapsed_ms, peak_kb))
-        report.append((test_name, rows))
+            rows.append((display_name, mean_t, delta, peak_kb))
+        report.append((cls_name, size, rows))
 
+    if save_plot:
+        plot_results(report)
     return report

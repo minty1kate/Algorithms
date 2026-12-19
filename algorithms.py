@@ -214,7 +214,7 @@ def z_function(text, pattern):
     for i in range(1, total_len):
         if i <= right:
             z[i] = min(right - i + 1, z[i - left])
-        while i + z[i] < total_len and concat[z[i]] == concat[i + z[i]]:
+        while z[i] < m and i + z[i] < total_len and concat[z[i]] == concat[i + z[i]]:
             z[i] += 1
         if i + z[i] - 1 > right:
             left = i

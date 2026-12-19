@@ -36,6 +36,8 @@ TEST_CASES = [
     ("", "", []),
     ("abc", "abcdef", []),
     ("exact", "exact", [0]),
+    ("a\0", "a", [0]),
+    ("a\0b\0a", "a\0b", [0]),
 ]
 
 
@@ -48,7 +50,7 @@ def test_substring_search(func, text, pattern, expected):
 
 def test_benchmark_runner():
     """Проверяет работу модуля замеров на уменьшенном масштабе"""
-    report = run_all_benchmarks(scale=0.01, runs=1)
-    assert len(report) == 4
-    for _, rows in report:
+    report = run_all_benchmarks(scale=0.01, runs=2, save_plot=False)
+    assert len(report) == 9
+    for _, _, rows in report:
         assert len(rows) == len(ALL_ALGOS)
